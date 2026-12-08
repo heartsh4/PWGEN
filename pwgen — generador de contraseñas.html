@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pwgen — generador de contraseñas</title>
+<meta name="claude:search" content="Generador de contraseñas seguras con estética de terminal retro de fósforo ámbar. Eliges longitud y tipos de caracteres, generas con animación de descifrado, copias al portapapeles y ves la entropía en bits. Recuerda a una consola VT220 o a pwgen de Unix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4ecdb;--panel:#fffaf0;--ink:#3a2a10;--dim:#8a6a38;--acc:#a85f00;--line:#d9c59c;--bad:#b3341a;--glow:none;--scan:transparent;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#140d04;--panel:#1d1407;--ink:#ffc94d;--dim:#9a6d1c;--acc:#ffb000;--line:#4a3410;--bad:#ff6a3d;--glow:0 0 6px rgba(255,176,0,.55);--scan:rgba(0,0,0,.22);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#140d04;--panel:#1d1407;--ink:#ffc94d;--dim:#9a6d1c;--acc:#ffb000;--line:#4a3410;--bad:#ff6a3d;--glow:0 0 6px rgba(255,176,0,.55);--scan:rgba(0,0,0,.22);color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;display:flex;justify-content:center;padding:clamp(16px,5vw,56px) 16px}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 2px,var(--scan) 2px 3px)}
+main{width:100%;max-width:640px}
+.term{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.bar{display:flex;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--dim);font-size:13px}
+.body{padding:20px clamp(14px,4vw,28px) 24px}
+h1{font:400 clamp(44px,11vw,72px)/.9 "VT323",ui-monospace,monospace;margin:0 0 6px;color:var(--acc);text-shadow:var(--glow)}
+.cmd{color:var(--dim);margin:0 0 22px;overflow-wrap:anywhere}
+.cmd b{color:var(--ink);font-weight:400}
+.cmd .cur{display:inline-block;width:.6em;height:1.1em;vertical-align:-.2em;background:var(--acc);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.out{border:1px dashed var(--acc);border-radius:4px;padding:16px;display:flex;gap:12px;align-items:center}
+#pw{flex:1;min-width:0;font:400 clamp(26px,6.5vw,40px)/1.1 "VT323",ui-monospace,monospace;color:var(--ink);text-shadow:var(--glow);overflow-wrap:anywhere;user-select:all}
+.meter{margin:14px 0 26px;display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--dim)}
+#bar{color:var(--acc);letter-spacing:1px}
+#lbl.weak{color:var(--bad)}
+fieldset{border:0;padding:0;margin:0 0 22px}
+legend{color:var(--dim);margin-bottom:8px;padding:0}
+.len{display:flex;align-items:center;gap:14px}
+#len{flex:1;accent-color:var(--acc)}
+#lenv{font:400 32px/1 "VT323",monospace;color:var(--acc);min-width:2.2ch;text-align:right}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px}
+.opt{display:flex;gap:10px;align-items:baseline;background:none;border:0;color:var(--ink);font:inherit;text-align:left;padding:6px 4px;cursor:pointer;border-radius:3px}
+.opt .box{color:var(--acc);white-space:pre}
+.opt small{color:var(--dim)}
+.opt[aria-pressed="false"]{color:var(--dim)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+button.btn{font:inherit;font-weight:600;padding:10px 18px;border-radius:4px;cursor:pointer;border:1px solid var(--acc);background:var(--acc);color:var(--panel)}
+button.btn.ghost{background:transparent;color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#msg{min-height:1.5em;margin:10px 0 0;color:var(--dim)}
+#msg.err{color:var(--bad)}
+.hist{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.hist ol{list-style:none;margin:0;padding:0}
+.hist button{all:unset;cursor:pointer;display:block;width:100%;padding:3px 0;color:var(--dim);overflow-wrap:anywhere}
+.hist button:hover,.hist button:focus-visible{color:var(--ink)}
+.hist button::before{content:"> ";color:var(--acc)}
+.empty{color:var(--dim);margin:0}
+@media (prefers-reduced-motion:reduce){.cmd .cur{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="term">
+<div class="bar"><span>tty0</span><span>crypto.getRandomValues</span></div>
+<div class="body">
+<h1>pwgen</h1>
+<p class="cmd" id="cmd"></p>
+<div class="out">
+<div id="pw" aria-live="polite"></div>
+<button class="btn ghost" id="copy">Copiar</button>
+</div>
+<div class="meter"><span id="bar"></span><span id="bits"></span><span id="lbl"></span></div>
+<fieldset>
+<legend>Longitud</legend>
+<div class="len"><input type="range" id="len" min="6" max="64" value="20" aria-label="Longitud"><span id="lenv">20</span></div>
+</fieldset>
+<fieldset>
+<legend>Caracteres</legend>
+<div class="opts" id="opts"></div>
+</fieldset>
+<div class="actions">
+<button class="btn" id="gen">Generar</button>
+</div>
+<p id="msg" role="status"></p>
+<div class="hist"><legend>Historial de esta sesión</legend><ol id="hist"></ol></div>
+</div>
+</div>
+</main>
+<script>
+const SETS={upper:["Mayúsculas","A–Z","ABCDEFGHIJKLMNOPQRSTUVWXYZ","--upper"],lower:["Minúsculas","a–z","abcdefghijklmnopqrstuvwxyz","--lower"],digits:["Números","0–9","0123456789","--digits"],symbols:["Símbolos","!@#$%^&*","!@#$%^&*()-_=+[]{};:,.<>?/~","--symbols"],noamb:["Sin ambiguos","quita Il1O0o","","--no-ambiguous"]};
+const st={upper:true,lower:true,digits:true,symbols:true,noamb:false};
+const $=id=>document.getElementById(id);
+const opts=$("opts"),len=$("len"),pw=$("pw"),msg=$("msg");
+let hist=[],cur="",anim;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+for(const k in SETS){const b=document.createElement("button");b.className="opt";b.dataset.k=k;b.onclick=()=>{st[k]=!st[k];if(!["upper","lower","digits","symbols"].some(x=>st[x])){st[k]=true;say("Deja al menos un tipo de carácter activado.",1)}render();gen()};opts.append(b)}
+function rnd(n){const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n}
+function pools(){return["upper","lower","digits","symbols"].filter(k=>st[k]).map(k=>{let s=SETS[k][2];if(st.noamb)s=s.replace(/[Il1O0o|]/g,"");return s})}
+function render(){for(const b of opts.children){const k=b.dataset.k,on=st[k];b.setAttribute("aria-pressed",on);b.innerHTML=`<span class="box">[${on?"x":" "}]</span><span>${SETS[k][0]} <small>${SETS[k][1]}</small></span>`}
+$("lenv").textContent=len.value;
+const flags=Object.keys(st).filter(k=>st[k]).map(k=>SETS[k][3]).join(" ");
+$("cmd").innerHTML=`usuario@pwgen:~$ <b>./pwgen -l ${len.value} ${flags}</b> <span class="cur"></span>`;
+const pool=pools().join("").length,bits=Math.round(len.value*Math.log2(pool)),fill=Math.min(20,Math.round(bits/6.4));
+$("bar").textContent="["+"█".repeat(fill)+"░".repeat(20-fill)+"]";$("bits").textContent=bits+" bits de entropía";
+const l=$("lbl");l.textContent=bits<45?"débil":bits<64?"aceptable":bits<90?"fuerte":"muy fuerte";l.className=bits<45?"weak":""}
+function gen(){const P=pools(),all=P.join(""),n=+len.value,c=P.map(p=>p[rnd(p.length)]);while(c.length<n)c.push(all[rnd(all.length)]);
+for(let i=c.length-1;i>0;i--){const j=rnd(i+1);[c[i],c[j]]=[c[j],c[i]]}
+cur=c.slice(0,n).join("");show(cur,all);hist=[cur,...hist.filter(h=>h!==cur)].slice(0,5);drawHist()}
+function show(t,all){clearInterval(anim);if(reduce){pw.textContent=t;return}let f=0;const steps=14;
+anim=setInterval(()=>{f++;const k=Math.floor(t.length*f/steps);pw.textContent=t.slice(0,k)+[...t.slice(k)].map(()=>all[rnd(all.length)]).join("");if(f>=steps){clearInterval(anim);pw.textContent=t}},35)}
+function drawHist(){const o=$("hist");o.innerHTML="";hist.slice(1).forEach(h=>{const li=document.createElement("li"),b=document.createElement("button");b.textContent=h;b.title="Copiar";b.onclick=()=>copy(h);li.append(b);o.append(li)});if(hist.length<2)o.innerHTML='<li class="empty">Las contraseñas anteriores aparecerán aquí.</li>'}
+function say(t,e){msg.textContent=t;msg.className=e?"err":"";clearTimeout(say.t);say.t=setTimeout(()=>msg.textContent="",2600)}
+async function copy(t){try{await navigator.clipboard.writeText(t);say("Copiada al portapapeles.")}catch{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();if(ok)say("Copiada al portapapeles.");else{const r=document.createRange();r.selectNodeContents(pw);getSelection().removeAllRanges();getSelection().addRange(r);say("Tu navegador bloqueó la copia: ya está seleccionada, pulsa Ctrl+C.",1)}}}
+len.oninput=()=>{render();gen()};$("gen").onclick=gen;$("copy").onclick=()=>copy(cur);
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName!=="BUTTON"){e.preventDefault();gen()}});
+render();gen();
+</script>
+</body>
+</html>
